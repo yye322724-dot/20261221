@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f5f8">
+  <title>ADDIE 星光旅程｜教學設計大冒險</title>
+  <style>
+    /* 全域設定：讓遊戲畫面填滿瀏覽器，並使用容易閱讀的繁體中文字體。 */
+    :root {
+      color-scheme: light;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+      color: #263d4b;
+      background: #f3f5f8;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+      --ink: #263d4b;
+      --blue: #2874a5;
+      --blue-dark: #1d5e86;
+      --cream: #fffaf0;
+      --pink: #f1a9ba;
+      --shadow: 0 16px 48px rgba(40, 74, 94, .18);
+    }
+
+    /* 基礎版面：three.js 畫布在底層，HTML 介面疊在上層。 */
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { min-width: 320px; }
+    button { font: inherit; }
+    #game {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 100svh;
+      overflow: hidden;
+      isolation: isolate;
+      background: #f3f5f8;
+    }
+    #world {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+    .hidden { display: none !important; }
+
+    /* 共用按鈕：提供清楚的觸控大小與鍵盤焦點提示。 */
+    .button {
+      min-height: 44px;
+      border: 0;
+      border-radius: 14px;
+      padding: 10px 16px;
+      color: var(--ink);
+      background: #fff;
+      box-shadow: 0 5px 14px rgba(39, 72, 90, .14);
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+    }
+    .button:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(39, 72, 90, .2); }
+    .button:active { transform: translateY(1px) scale(.98); }
+    .button:focus-visible, #character-select:focus-visible {
+      outline: 3px solid #ffca62;
+      outline-offset: 3px;
+    }
+    .button-primary {
+      color: #fff;
+      background: linear-gradient(135deg, #388fc2, #286a9c);
+    }
+    .button-soft { background: rgba(255,255,255,.9); }
+
+    /* 開場與結局：用卡片把故事、角色選擇和下一步放在一起。 */
+    .screen {
+      position: absolute;
+      z-index: 5;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      overflow: auto;
+      background: rgba(243,245,248,.58);
+      backdrop-filter: blur(2px);
+    }
+    .story-card {
+      width: min(590px, 100%);
+      padding: clamp(22px, 4vw, 38px);
+      border: 1px solid rgba(255,255,255,.86);
+      border-radius: 28px;
+      background: rgba(255, 251, 241, .95);
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: #4386a8;
+      font-size: .82rem;
+      font-weight: 900;
+      letter-spacing: .16em;
+    }
+    h1, h2, p { margin-top: 0; }
+    .story-card h1 { margin-bottom: 10px; font-size: clamp(1.7rem, 5vw, 2.7rem); line-height: 1.15; }
+    .story-copy { max-width: 45ch; margin: 0 auto 20px; color: #526573; line-height: 1.75; }
+    .start-note { min-height: 1.4em; margin: 14px 0 0; color: #7a5a35; font-size: .9rem; }
+    .character-select-row { display: grid; justify-items: center; gap: 8px; margin: 20px 0; font-weight: 850; }
+    #character-select {
+      width: min(280px, 100%);
+      min-height: 48px;
+      border: 1px solid #d5e0e6;
+      border-radius: 12px;
+      padding: 8px 12px;
+      color: var(--ink);
+      background: #fff;
+      font: inherit;
+    }
+
+    /* 單人遊戲狀態列：星星、答對數、回合和位置固定在左上角。 */
+    #hud {
+      position: absolute;
+      z-index: 3;
+      inset: max(14px, env(safe-area-inset-top)) 16px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .hud-card, .hud-actions { pointer-events: auto; }
+    .hud-card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 16px;
+      border: 1px solid rgba(255,255,255,.8);
+      border-radius: 16px;
+      background: rgba(255,250,240,.92);
+      box-shadow: 0 8px 24px rgba(39,72,90,.13);
+      font-weight: 850;
+    }
+    .hud-stat { white-space: nowrap; }
+    .hud-stat small { display: block; color: #71818b; font-size: .68rem; font-weight: 700; }
+    .hud-actions { display: flex; gap: 8px; }
+    .hud-actions .button { min-height: 42px; padding: 8px 12px; }
+    #rule-card {
+      position: absolute;
+      z-index: 3;
+      top: max(78px, calc(env(safe-area-inset-top) + 76px));
+      left: 16px;
+      width: min(300px, calc(100vw - 32px));
+      padding: 9px 12px;
+      border: 1px solid rgba(255, 215, 120, .82);
+      border-radius: 13px;
+      color: #684c20;
+      background: rgba(255, 247, 218, .96);
+      box-shadow: 0 7px 20px rgba(103, 78, 35, .14);
+      font-size: .82rem;
+      font-weight: 800;
+      line-height: 1.4;
+      pointer-events: none;
+    }
+    #rule-card strong { color: #8d5c11; }
+    #inventory-panel {
+      position: absolute; z-index: 3; top: max(150px, calc(env(safe-area-inset-top) + 142px)); right: 16px;
+      box-sizing: border-box; width: min(320px, calc(100vw - 32px)); max-width: calc(100vw - 32px);
+      max-height: min(58svh, 520px); overflow-x: hidden; overflow-y: auto;
+      overflow-wrap: anywhere; padding: 10px 12px; border-radius: 16px;
+      background: rgba(255,250,240,.94); box-shadow: var(--shadow);
+    }
+    #inventory-title { margin: 0 0 7px; font-size: .82rem; font-weight: 900; }
+    #inventory-list { display: grid; gap: 7px; }
+    .inventory-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 5px 8px;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      border: 1px solid #dce5e9;
+      border-radius: 11px;
+      padding: 7px 8px;
+      color: var(--ink);
+      background: #fff;
+      font: inherit;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    button.inventory-card { cursor: pointer; }
+    button.inventory-card:disabled { cursor: not-allowed; }
+    button.inventory-card:not(:disabled):hover { border-color: #7bb6d3; background: #f0f9ff; }
+    .inventory-card.has-items { border-color: #e0cc91; background: #fffdf6; }
+    .inventory-card.is-empty { border-color: #e0e3e1; color: #75818a; background: #f1f2ef; filter: saturate(.48); opacity: .8; }
+    .inventory-card:disabled:not(.is-empty) { cursor: not-allowed; }
+    .inventory-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+    .inventory-badge { flex: 0 0 auto; border-radius: 7px; padding: 3px 5px; background: #e7f2f7; color: #285d78; font-size: .7rem; font-weight: 900; white-space: nowrap; }
+    .inventory-badge-hint { background: #fff2cc; color: #795b18; }
+    .inventory-badge-eliminate { background: #fbe2db; color: #8c483a; }
+    .inventory-badge-protection { background: #e2f1e7; color: #35684b; }
+    .inventory-icon { flex: 0 0 auto; font-size: 1rem; line-height: 1.2; }
+    .inventory-name { min-width: 0; font-size: .78rem; line-height: 1.25; overflow-wrap: anywhere; }
+    .inventory-count { justify-self: end; align-self: start; color: #4e6470; font-size: .76rem; white-space: nowrap; }
+    .inventory-usage { grid-column: 1 / -1; color: #536871; font-size: .7rem; line-height: 1.38; overflow-wrap: anywhere; }
+    #inventory-note { margin: 7px 0 0; color: #66808d; font-size: .66rem; line-height: 1.4; overflow-wrap: anywhere; }
+    #hint-button:disabled { opacity: .58; cursor: not-allowed; transform: none; }
+    #dice-button {
+      position: absolute;
+      z-index: 3;
+      left: 50%;
+      right: auto;
+      bottom: max(30px, calc(50% - 165px));
+      min-width: 148px;
+      min-height: 58px;
+      color: #fff;
+      background: linear-gradient(135deg, #f3a75c, #e47d4f);
+      font-size: 1.05rem;
+      box-shadow: 0 10px 25px rgba(156, 80, 46, .28);
+      transform: translateX(-50%);
+    }
+    #dice-button:hover { transform: translate(-50%, -2px); }
+    #dice-button:active { transform: translate(-50%, 1px) scale(.98); }
+    #dice-button:disabled { opacity: .58; cursor: wait; transform: translateX(-50%); }
+
+    /* 題目卡：把問題和選項放在畫面下方，不擋住棋盤的主要區域。 */
+    #question-panel {
+      position: absolute;
+      z-index: 4;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      width: min(680px, calc(100% - 340px));
+      max-height: min(54vh, 500px);
+      overflow: auto;
+      padding: 18px 20px 16px;
+      border: 1px solid rgba(255,255,255,.88);
+      border-radius: 22px;
+      background: rgba(255,251,242,.97);
+      box-shadow: var(--shadow);
+      transform: translateX(-50%);
+    }
+    .question-top { display: flex; justify-content: space-between; gap: 12px; color: #66808d; font-size: .82rem; font-weight: 800; }
+    #question-text { margin: 9px 0 13px; font-size: clamp(1rem, 2.1vw, 1.22rem); line-height: 1.5; }
+    #option-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #challenge-area { display: grid; gap: 8px; }
+    .challenge-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(110px, 1fr); gap: 8px; align-items: center; }
+    .challenge-row select { min-height: 40px; border: 1px solid #dce5e9; border-radius: 10px; padding: 6px 8px; color: var(--ink); background: #fff; font: inherit; }
+    #challenge-submit { justify-self: start; }
+    .option-button {
+      min-height: 48px;
+      padding: 9px 12px;
+      border: 1px solid #dce5e9;
+      border-radius: 12px;
+      background: #fff;
+      color: var(--ink);
+      text-align: left;
+      line-height: 1.4;
+      cursor: pointer;
+    }
+    .option-button:hover:not(:disabled) { border-color: #7bb6d3; background: #f0f9ff; }
+    .option-button:disabled { cursor: default; opacity: .85; }
+    .option-button.is-correct { border-color: #5aae83; background: #e4f6e9; }
+    .option-button.is-wrong { border-color: #db7a70; background: #fff0ed; }
+    .question-footer { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+    #hint-button { min-height: 38px; padding: 7px 12px; font-size: .9rem; }
+    #hint-message { flex: 1; margin: 0; color: #8a6534; font-size: .88rem; line-height: 1.45; }
+    #answer-feedback { min-height: 1.35em; margin: 9px 0 0; font-size: .92rem; font-weight: 800; line-height: 1.5; }
+
+    /* 提示和狀態訊息：短暫顯示事件結果，並以動畫吸引玩家注意。 */
+    #toast {
+      position: absolute;
+      z-index: 6;
+      top: 88px;
+      left: 50%;
+      max-width: min(90vw, 530px);
+      padding: 11px 18px;
+      border-radius: 999px;
+      color: #fff;
+      background: rgba(36, 76, 97, .91);
+      box-shadow: 0 8px 20px rgba(23,56,74,.2);
+      text-align: center;
+      font-weight: 800;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, -8px);
+      transition: .22s ease;
+    }
+    #toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+    #event-notice {
+      position: absolute;
+      z-index: 4;
+      top: 50%;
+      left: 50%;
+      width: min(390px, calc(100vw - 36px));
+      padding: 17px 20px;
+      border: 2px solid rgba(255, 223, 145, .95);
+      border-radius: 20px;
+      color: #33434c;
+      background: rgba(255, 251, 239, .97);
+      box-shadow: 0 14px 38px rgba(38, 57, 69, .25);
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, calc(-50% + 10px)) scale(.97);
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    #event-notice.is-visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    #event-notice-title { margin: 0 0 6px; color: #9a5d19; font-size: 1.16rem; font-weight: 950; }
+    #event-notice-text { margin: 0; font-size: .98rem; font-weight: 800; line-height: 1.5; }
+    #score-float {
+      position: absolute;
+      z-index: 5;
+      left: 50%;
+      top: 50%;
+      color: #267c52;
+      font-size: clamp(1.2rem, 3vw, 1.7rem);
+      font-weight: 950;
+      line-height: 1;
+      pointer-events: none;
+      opacity: 0;
+      text-shadow: 0 2px 6px rgba(255,255,255,.95), 0 4px 12px rgba(34,66,54,.22);
+      transform: translate(-50%, 0) scale(.86);
+    }
+    #score-float.is-visible { animation: score-float-rise 1.2s ease-out forwards; }
+    #score-float.score-float-loss { color: #b94e51; }
+    #score-float.score-float-shield { color: #3e7291; font-size: clamp(.95rem, 2.4vw, 1.25rem); }
+    @keyframes score-float-rise {
+      12% { opacity: 1; transform: translate(-50%, -4px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -45px) scale(1.05); }
+    }
+    .pop { animation: pop .42s ease; }
+    @keyframes pop { 45% { transform: scale(1.08); } }
+    .result-icon { margin-bottom: 6px; font-size: 3rem; }
+    #end-summary { margin: 12px auto 20px; color: #586a74; line-height: 1.7; }
+    .award-card {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      width: min(430px, 100%);
+      margin: 12px auto 17px;
+      padding: 13px 15px;
+      border: 4px double #c99435;
+      border-radius: 14px;
+      color: #6d4c17;
+      background: linear-gradient(135deg, #fff8dc, #ffe9aa);
+      box-shadow: 0 7px 18px rgba(143, 101, 28, .2);
+      text-align: left;
+    }
+    .award-seal { flex: 0 0 auto; font-size: 2.45rem; line-height: 1; }
+    .award-copy p { margin: 0; }
+    .award-kicker { color: #96722f; font-size: .72rem; font-weight: 900; letter-spacing: .12em; }
+    .award-recipient { margin: 2px 0 !important; color: #79500d; font-size: 1.15rem; font-weight: 950; }
+    .award-caption { color: #775f35; font-size: .76rem; line-height: 1.35; }
+    #game.is-sunset .screen {
+      background: rgba(255,224,210,.24);
+      backdrop-filter: blur(1px);
+    }
+
+    /* 小螢幕：把 HUD 收窄，題目卡改為底部全寬，骰子按鈕移到題目卡上方。 */
+    @media (max-width: 720px) {
+      #hud { inset-inline: 9px; gap: 6px; }
+      .hud-card { display: grid; grid-template-columns: repeat(3, max-content); gap: 5px 8px; max-width: calc(100vw - 120px); padding: 8px; border-radius: 13px; font-size: .76rem; }
+      .hud-stat small { font-size: .61rem; }
+      .hud-actions { gap: 5px; }
+      .hud-actions .button { width: 42px; min-width: 42px; padding: 7px; overflow: hidden; font-size: 0; }
+      .hud-actions .button span { font-size: 1rem; }
+      #question-panel {
+        bottom: max(10px, env(safe-area-inset-bottom));
+        width: calc(100% - 18px);
+        max-height: min(60svh, 470px);
+        padding: 13px;
+        border-radius: 18px;
+      }
+      #inventory-panel {
+        top: 112px; right: 9px; width: min(230px, calc(100vw - 18px));
+        max-height: min(58svh, calc(100svh - 128px)); padding: 8px;
+      }
+      #rule-card {
+        top: 91px;
+        left: 9px;
+        width: min(210px, calc(100vw - 250px));
+        padding: 7px 9px;
+        font-size: .72rem;
+      }
+      .inventory-card { gap: 4px; min-height: 54px; padding: 5px; }
+      .inventory-badge { font-size: .62rem; }
+      .inventory-icon { font-size: 1rem; }
+      .inventory-name { font-size: .72rem; }
+      .inventory-usage { font-size: .64rem; }
+      #question-text { margin: 7px 0 10px; font-size: 1rem; }
+      .option-button { min-height: 44px; padding: 8px; font-size: .88rem; }
+      #dice-button { left: 50%; right: auto; bottom: calc(50% - 156px); min-width: 126px; min-height: 48px; }
+      #toast { top: 76px; font-size: .88rem; }
+    }
+    @media (max-width: 420px) {
+      .screen { padding: 12px; }
+      .story-card { padding: 21px 17px; border-radius: 22px; }
+      #rule-card {
+        top: 84px;
+        width: calc(100vw - 18px);
+        font-size: .72rem;
+      }
+      #inventory-panel {
+        top: 143px;
+        max-height: min(58svh, calc(100svh - 159px));
+      }
+      #option-list { grid-template-columns: 1fr; gap: 6px; }
+      #question-panel { max-height: min(64svh, 500px); }
+      #dice-button { bottom: calc(50% - 143px); }
+      .hud-card { gap: 6px; font-size: .73rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 主遊戲容器：3D 場景和所有操作介面都放在這個全螢幕區域。 -->
+  <main id="game" aria-label="ADDIE 星光旅程遊戲">
+    <canvas id="world" aria-label="可拖曳旋轉、滾輪縮放的 3D ADDIE 棋盤"></canvas>
+
+    <!-- 開場場景：選擇單人角色後開始冒險。 -->
+    <section id="start-screen" class="screen" aria-labelledby="game-title">
+      <div class="story-card">
+        <p class="eyebrow">EDTECH · LEARNING QUEST</p>
+        <h1 id="game-title">ADDIE 星光旅程</h1>
+        <p class="story-copy">
+          教學設計星球的星光暗了下來！獨自走過 4×4 外圈棋盤，
+          運用 ADDIE 完成問答與任務，收集星星找回讓課程變好的力量。
+        </p>
+        <div class="character-select-row">
+          <label for="character-select">選擇你的角色</label>
+          <select id="character-select" aria-label="選擇你的角色">
+            <option value="cinnamoroll">大耳狗</option>
+            <option value="pompom">布丁狗</option>
+          </select>
+        </div>
+        <button id="start-button" class="button button-primary" disabled>開始冒險</button>
+        <p id="start-note" class="start-note" role="status">答對問答可得 2 顆星；累積 15 顆星即可獲勝。</p>
+      </div>
+    </section>
+
+    <!-- 單人 HUD：顯示星星、答對數、回合與目前位置。 -->
+    <header id="hud" class="hidden">
+      <div class="hud-card" aria-live="polite">
+        <span class="hud-stat"><small>星星</small>⭐ <span id="score-value">0</span></span>
+        <span class="hud-stat"><small>答對</small><span id="correct-value">0</span></span>
+        <span class="hud-stat"><small>回合</small><span id="turn-value">0</span></span>
+        <span class="hud-stat"><small>位置</small><span id="position-value">0</span></span>
+      </div>
+      <div class="hud-actions">
+        <button id="camera-button" class="button button-soft" aria-label="重置鏡頭" title="重置鏡頭"><span aria-hidden="true">⟳</span> 重置鏡頭</button>
+        <button id="restart-button" class="button button-soft" aria-label="重新開始" title="重新開始"><span aria-hidden="true">↻</span> 重新開始</button>
+      </div>
+    </header>
+    <aside id="rule-card" class="hidden" aria-label="獲勝規則">
+      集滿 <strong>15 顆星星</strong>，即可獲得「<strong>ADDIE 小達人</strong>」獎狀！
+    </aside>
+    <aside id="inventory-panel" class="hidden" aria-label="玩家道具欄">
+      <p id="inventory-title">🎒 道具欄</p>
+      <div id="inventory-list"></div>
+      <p id="inventory-note">提示／消去卡需在適合的答題時機使用；保護卡遇到負面命運時會自動抵銷並消耗。</p>
+    </aside>
+
+    <!-- 擲骰控制：支援點擊按鈕，也能在非輸入欄位時按空白鍵。 -->
+    <button id="dice-button" class="button hidden" aria-label="擲骰前進">🎲 擲骰前進 <small>(Space)</small></button>
+
+    <!-- 問答場景：踩到問答格時出題，選項下方顯示提示和正誤解析。 -->
+    <section id="question-panel" class="hidden" aria-labelledby="question-text">
+      <div class="question-top">
+        <span id="question-label">ADDIE 問答</span>
+        <span id="question-count">題庫挑戰</span>
+      </div>
+      <h2 id="question-text">載入題目中……</h2>
+      <div id="option-list"></div>
+      <div id="challenge-area" class="hidden"></div>
+      <div class="question-footer">
+        <button id="hint-button" class="button button-soft">💡 提示</button>
+        <p id="hint-message" role="status"></p>
+      </div>
+      <p id="answer-feedback" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- 即時事件：顯示骰子、機會格和得分回饋。 -->
+    <div id="toast" role="status" aria-live="polite"></div>
+    <aside id="event-notice" role="status" aria-live="assertive" aria-atomic="true">
+      <p id="event-notice-title"></p>
+      <p id="event-notice-text"></p>
+    </aside>
+    <div id="score-float" aria-hidden="true"></div>
+
+    <!-- 結局場景：顯示單人星星成績與 ADDIE 小達人稱號。 -->
+    <section id="end-screen" class="screen hidden" aria-labelledby="end-title">
+      <div class="story-card">
+        <p class="eyebrow">旅程完成</p>
+        <div id="result-icon" class="result-icon" aria-hidden="true">✨</div>
+        <h2 id="end-title">星光重新亮起！</h2>
+        <div id="award-card" class="award-card hidden" aria-label="ADDIE 小達人獎狀">
+          <div class="award-seal" aria-hidden="true">🏅</div>
+          <div class="award-copy">
+            <p class="award-kicker">榮譽獎狀</p>
+            <p class="award-recipient">ADDIE 小達人</p>
+            <p class="award-caption">集滿 15 顆星星・教學設計挑戰達成</p>
+          </div>
+        </div>
+        <p id="end-summary"></p>
+        <button id="play-again-button" class="button button-primary">再玩一次</button>
+      </div>
+    </section>
+  </main>
+  <!-- 使用專案內的 Three.js ES Module，不連接外部 CDN。 -->
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
